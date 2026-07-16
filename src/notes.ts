@@ -1,30 +1,39 @@
 import { Router } from "express";
 import { db } from "./db";
 import { authMiddleware } from "./auth";
+import z from "zod";
+import { Validation } from "./validation";
 
 export const notesRouter = Router();
 
-notesRouter.get("/", authMiddleware, (req: any, res) => {
-  const notes = db.prepare("SELECT * FROM notes").all() as any[];
+// Validation
+const notesSchema = z.object({
+  title: z.string().min(10),
+  body: z.string().min(100),
+})
 
-  const result = notes.map((n) => {
-    const author = db
-      .prepare(`SELECT email FROM users WHERE id = ${n.user_id}`)
-      .get() as any;
-    return { ...n, author: author ? author.email : null };
-  });
+
+notesRouter.get("/", authMiddleware, (req: any, res) => {
+  const userID = req.user.userId;
+  const result = db.prepare(`
+    SELECT notes.id, notes.title, notes.body, users.id AS user_id, users.email AS author FROM notes
+    JOIN users ON notes.user_id = users.id
+    WHERE notes.user_id = ?
+  `)
+    .all(userID) as any[];
 
   res.json(result);
 });
 
 notesRouter.get("/:id", authMiddleware, (req: any, res) => {
+  const userID = req.user.userId;
   const note = db
-    .prepare(`SELECT * FROM notes WHERE id = ${req.params.id}`)
-    .get();
+    .prepare(`SELECT * FROM notes WHERE id = ? AND user_id=?`)
+    .get(req.params.id, userID);
   res.json(note);
 });
 
-notesRouter.post("/", authMiddleware, (req: any, res) => {
+notesRouter.post("/", authMiddleware, Validation(notesSchema), (req: any, res) => {
   const { title, body } = req.body as any;
   const info = db
     .prepare("INSERT INTO notes (user_id, title, body) VALUES (?, ?, ?)")
