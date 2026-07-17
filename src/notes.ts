@@ -30,6 +30,8 @@ notesRouter.get("/:id", authMiddleware, (req: any, res) => {
   const note = db
     .prepare(`SELECT * FROM notes WHERE id = ? AND user_id=?`)
     .get(req.params.id, userID);
+
+  if (!note) return res.status(404).json({ message: "Note not found" });
   res.json(note);
 });
 
